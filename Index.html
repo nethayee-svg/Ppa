@@ -1,0 +1,375 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>RSP Play | เป่าฉุบ</title>
+    <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-auth-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore-compat.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        :root { --bg: #F4F4F9; --card: #FFFFFF; --text: #1C1C1E; --primary: #1A1A1A; --border: #E5E5EA; }
+        body { font-family: 'Prompt', sans-serif; background-color: var(--bg); color: var(--text); padding-bottom: 100px; -webkit-tap-highlight-color: transparent; }
+        .card-ui { background: var(--card); border-radius: 24px; box-shadow: 0 8px 30px rgba(0,0,0,0.03); border: 1px solid rgba(255,255,255,0.8); }
+        .input-ui { background: #F8F8FC; border: 1.5px solid var(--border); border-radius: 16px; padding: 16px; width: 100%; font-weight: 500; transition: 0.2s; }
+        .input-ui:focus { border-color: #007AFF; outline: none; background: #fff; }
+        .btn-ui { background: var(--primary); color: white; border-radius: 18px; font-weight: 600; padding: 16px; width: 100%; transition: 0.2s; cursor: pointer; border: none; }
+        .btn-ui:active { transform: scale(0.97); }
+        .nav-btn { color: #8E8E93; transition: 0.3s; display: flex; flex-direction: column; align-items: center; width: 33.33%; padding: 12px 0; position: relative;}
+        .nav-btn.active { color: #007AFF; }
+        .nav-btn.active::after { content: ''; position: absolute; bottom: 4px; width: 4px; height: 4px; background: #007AFF; border-radius: 50%; }
+        .tab-content { display: none; animation: slideUp 0.3s ease-out forwards; }
+        .tab-content.active { display: block; }
+        @keyframes slideUp { from { opacity: 0; transform: translateY(15px); } to { opacity: 1; transform: translateY(0); } }
+        .game-btn { background: var(--card); border: 2px solid var(--border); border-radius: 24px; aspect-ratio: 1; font-size: 3.5rem; display: flex; align-items: center; justify-content: center; transition: 0.2s; cursor: pointer; }
+        .game-btn:active:not(.locked) { transform: scale(0.90); border-color: var(--primary); }
+        .game-btn.locked { opacity: 0.5; pointer-events: none; }
+        .bank-card { display: flex; flex-direction: column; align-items: center; padding: 12px 8px; border-radius: 16px; border: 2px solid var(--border); cursor: pointer; opacity: 0.7; transition: 0.2s; }
+        .bank-card.selected { border-color: #007AFF; background: #F0F8FF; opacity: 1; transform: scale(1.05); }
+        .bank-logo { width: 36px; height: 36px; border-radius: 50%; display: flex; align-items: center; justify-content: center; color: white; font-weight: bold; margin-bottom: 6px; }
+        
+        /* ซ่อน Scrollbar สำหรับธนาคาร */
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    </style>
+</head>
+<body>
+    <div id="auth-screen" class="min-h-screen flex items-center justify-center p-6">
+        <div class="w-full max-w-sm card-ui p-8 text-center relative shadow-2xl">
+            <div class="w-20 h-20 bg-blue-600 text-white rounded-2xl flex items-center justify-center mx-auto mb-6 transform rotate-3"><i class="fas fa-gamepad text-4xl"></i></div>
+            <h1 class="text-4xl font-black mb-1">RSP <span class="text-blue-600">PRO</span></h1>
+            <p class="text-gray-500 text-sm mb-8" id="auth-sub">ลงชื่อเข้าใช้ระบบ</p>
+            <div class="space-y-4">
+                <input type="email" id="email" placeholder="อีเมล" class="input-ui text-center">
+                <input type="password" id="pass" placeholder="รหัสผ่าน" class="input-ui text-center">
+                <input type="text" id="name" placeholder="ชื่อเล่น" class="input-ui text-center hidden">
+                <button onclick="handleAuth('login')" id="btn-login" class="btn-ui bg-blue-600 py-4">เข้าสู่ระบบ</button>
+                <button onclick="handleAuth('reg')" id="btn-reg" class="btn-ui bg-purple-600 py-4 hidden">สมัครสมาชิก</button>
+            </div>
+            <p class="mt-8 text-sm text-gray-500"><span id="auth-txt">ยังไม่มีบัญชี?</span> <button onclick="toggleAuth()" class="text-blue-600 font-bold">คลิกที่นี่</button></p>
+        </div>
+    </div>
+
+    <div id="app-screen" class="hidden max-w-md mx-auto pt-6 px-5">
+        <div class="flex justify-between items-center mb-6 bg-white p-4 rounded-3xl shadow-sm border border-gray-100">
+            <div class="flex items-center gap-3">
+                <div class="w-12 h-12 bg-gray-900 text-white rounded-full flex items-center justify-center text-lg font-bold" id="u-avatar">U</div>
+                <div><p class="text-[10px] text-gray-400 font-bold">ผู้เล่น</p><h2 class="text-base font-black w-24 truncate" id="u-name">...</h2></div>
+            </div>
+            <div class="text-right bg-gray-50 py-2 px-4 rounded-2xl">
+                <p class="text-[9px] text-gray-500 font-bold">ยอดเงินคงเหลือ</p>
+                <p class="font-black text-blue-600 text-lg">฿ <span id="u-bal">0.00</span></p>
+            </div>
+        </div>
+
+        <div id="tab-home" class="tab-content active">
+            <div class="card-ui p-6 text-center mb-6">
+                <div class="flex justify-between items-end mb-2"><p class="text-gray-500 text-sm font-bold">เดิมพัน</p><p class="text-[10px] text-red-500">*ขั้นต่ำ 10</p></div>
+                <div class="relative mb-4">
+                    <span class="absolute left-6 top-1/2 -translate-y-1/2 text-xl text-blue-600 font-bold">฿</span>
+                    <input type="number" id="bet" value="20" class="input-ui text-center text-4xl font-black py-4 h-20 text-blue-600">
+                </div>
+                <div class="grid grid-cols-4 gap-2 mb-8">
+                    <button onclick="addBet(10)" class="bg-gray-100 font-bold py-2 rounded-xl active:scale-95">+10</button>
+                    <button onclick="addBet(50)" class="bg-gray-100 font-bold py-2 rounded-xl active:scale-95">+50</button>
+                    <button onclick="addBet(100)" class="bg-gray-100 font-bold py-2 rounded-xl active:scale-95">+100</button>
+                    <button onclick="setAllIn()" class="bg-red-500 text-white font-bold py-2 rounded-xl active:scale-95">All In</button>
+                </div>
+                <h3 class="text-sm font-bold text-gray-400 mb-4">เลือกอาวุธ</h3>
+                <div class="grid grid-cols-3 gap-4">
+                    <button onclick="play('rock')" class="game-btn cmd-btn">✊</button>
+                    <button onclick="play('paper')" class="game-btn cmd-btn">🖐</button>
+                    <button onclick="play('scissors')" class="game-btn cmd-btn">✌️</button>
+                </div>
+            </div>
+        </div>
+
+        <div id="tab-wallet" class="tab-content">
+            <div class="bg-gray-900 text-white rounded-[28px] p-6 shadow-xl mb-6 relative">
+                <p class="text-[11px] text-gray-400 font-bold mb-1">กระเป๋าเงิน</p>
+                <h3 class="text-4xl font-black mb-6">฿ <span id="w-bal">0.00</span></h3>
+                <div class="flex gap-3">
+                    <button onclick="switchW('dep')" id="btn-dep" class="flex-1 bg-blue-600 py-3 rounded-xl font-bold text-sm">ฝากเงิน</button>
+                    <button onclick="switchW('wit')" id="btn-wit" class="flex-1 bg-gray-700 py-3 rounded-xl font-bold text-sm">ถอนเงิน</button>
+                </div>
+            </div>
+
+            <div id="sec-dep" class="card-ui p-6 text-center">
+                <div class="w-20 h-20 bg-green-500 rounded-[20px] flex items-center justify-center mx-auto mb-5"><i class="fab fa-line text-4xl text-white"></i></div>
+                <h3 class="text-xl font-black mb-2">เติมเครดิต 24 ชม.</h3>
+                <p class="text-gray-500 text-sm mb-6">ติดต่อแอดมินเพื่อรับเลขบัญชี</p>
+                <button onclick="contactAdmin()" class="btn-ui bg-[#00B900] text-lg"><i class="fas fa-comment"></i> แจ้งฝากเงิน</button>
+            </div>
+
+            <div id="sec-wit" class="hidden card-ui p-6">
+                <h3 class="font-bold text-sm mb-3">เลือกธนาคาร</h3>
+                <div class="grid grid-cols-3 gap-2 mb-4 max-h-48 overflow-y-auto no-scrollbar p-1">
+                    <div class="bank-card" onclick="selBank(this, 'กสิกรไทย')"><div class="bank-logo bg-[#00A950]">K</div><span class="text-[10px] font-bold">กสิกรไทย</span></div>
+                    <div class="bank-card" onclick="selBank(this, 'ไทยพาณิชย์')"><div class="bank-logo bg-[#4E2A84]">S</div><span class="text-[10px] font-bold">ไทยพาณิชย์</span></div>
+                    <div class="bank-card" onclick="selBank(this, 'ทรูมันนี่')"><div class="bank-logo bg-[#FF8200]">T</div><span class="text-[10px] font-bold">ทรูมันนี่</span></div>
+                    <div class="bank-card" onclick="selBank(this, 'กรุงไทย')"><div class="bank-logo bg-[#1BA5E1]">KT</div><span class="text-[10px] font-bold">กรุงไทย</span></div>
+                    <div class="bank-card" onclick="selBank(this, 'กรุงเทพ')"><div class="bank-logo bg-[#1E4598]">B</div><span class="text-[10px] font-bold">กรุงเทพ</span></div>
+                    <div class="bank-card" onclick="selBank(this, 'กรุงศรี')"><div class="bank-logo bg-[#FEC43B]">AY</div><span class="text-[10px] font-bold">กรุงศรี</span></div>
+                    <div class="bank-card" onclick="selBank(this, 'ออมสิน')"><div class="bank-logo bg-[#EB198D]">G</div><span class="text-[10px] font-bold">ออมสิน</span></div>
+                    <div class="bank-card" onclick="selBank(this, 'ทีทีบี')"><div class="bank-logo bg-[#0050F0]">ttb</div><span class="text-[10px] font-bold">ทีทีบี</span></div>
+                    <div class="bank-card" onclick="selBank(this, 'ธ.ก.ส.')"><div class="bank-logo bg-[#4B8F32]">BA</div><span class="text-[10px] font-bold">ธ.ก.ส.</span></div>
+                </div>
+                <input type="hidden" id="w-bank">
+                <div class="space-y-3">
+                    <input type="text" id="w-acc" placeholder="เลขบัญชี" class="input-ui !text-sm">
+                    <input type="text" id="w-name" placeholder="ชื่อบัญชี" class="input-ui !text-sm">
+                    <input type="number" id="w-amt" placeholder="ยอดถอน (ขั้นต่ำ 100)" class="input-ui !text-lg !font-black !text-blue-600">
+                    <button onclick="withdraw()" class="btn-ui bg-blue-600">ยืนยันการถอน</button>
+                </div>
+            </div>
+        </div>
+
+        <div id="tab-profile" class="tab-content">
+            <div class="card-ui p-6 mb-4 flex justify-between items-center">
+                <div class="flex items-center gap-4">
+                    <div class="w-16 h-16 bg-blue-500 rounded-full flex items-center justify-center text-2xl text-white font-bold" id="p-avatar">U</div>
+                    <div><h3 id="p-name" class="text-xl font-black w-32 truncate">...</h3><p class="text-xs text-blue-500" id="p-uid">UID: ...</p></div>
+                </div>
+                <button onclick="logout()" class="w-10 h-10 bg-red-50 text-red-500 rounded-full flex items-center justify-center"><i class="fas fa-power-off"></i></button>
+            </div>
+            
+            <button onclick="contactAdmin()" class="w-full card-ui p-4 text-blue-600 font-bold text-sm mb-4 flex justify-center items-center gap-2 border-blue-100"><i class="fab fa-facebook"></i> ติดต่อแอดมิน (Facebook)</button>
+
+            <div class="flex justify-between items-end mb-3 px-1">
+                <h3 class="font-bold text-gray-800">ประวัติการทำรายการ</h3>
+                <button onclick="refreshData()" class="text-blue-500 text-sm font-bold flex items-center gap-1 active:scale-95 transition">
+                    <i class="fas fa-sync-alt" id="refresh-icon"></i> รีเฟรช
+                </button>
+            </div>
+
+            <div class="flex mb-4 bg-white rounded-xl p-1 shadow-sm">
+                <button onclick="switchHist('game')" id="btn-h-game" class="flex-1 py-2 text-sm font-bold bg-blue-50 text-blue-600 rounded-lg">ประวัติเล่น</button>
+                <button onclick="switchHist('trans')" id="btn-h-trans" class="flex-1 py-2 text-sm font-bold text-gray-400 rounded-lg">ประวัติฝากถอน</button>
+            </div>
+
+            <div id="h-game" class="space-y-2 pb-8"></div>
+            <div id="h-trans" class="space-y-2 pb-8 hidden"></div>
+        </div>
+    </div>
+
+    <nav id="nav-bar" class="hidden fixed bottom-6 left-1/2 -translate-x-1/2 w-[90%] max-w-[400px] bg-white/90 backdrop-blur-xl rounded-[24px] flex p-1 shadow-lg z-50">
+        <button onclick="switchTab('home')" class="nav-btn active" id="nav-home"><i class="fas fa-gamepad text-2xl"></i></button>
+        <button onclick="switchTab('wallet')" class="nav-btn" id="nav-wallet"><i class="fas fa-wallet text-2xl"></i></button>
+        <button onclick="switchTab('profile')" class="nav-btn" id="nav-profile"><i class="fas fa-user text-2xl"></i></button>
+    </nav>
+
+    <script>
+        // CONFIG FIREBASE (ใส่ของตัวเอง)
+        const firebaseConfig = { apiKey: "AIzaSyDaeVJ1mUxjm1gG4GMTfZyqJsjImiISzPI", projectId: "gaga-1eb83" };
+        if (!firebase.apps.length) firebase.initializeApp(firebaseConfig);
+        const auth = firebase.auth(), db = firebase.firestore();
+        let uData = {}, isLogin = true, isPlay = false, adminUrl = "";
+        const Toast = Swal.mixin({toast:true, position:'top', showConfirmButton:false, timer:2000});
+
+        // INIT
+        auth.onAuthStateChanged(user => {
+            if(user) {
+                document.getElementById('auth-screen').classList.add('hidden');
+                document.getElementById('app-screen').classList.remove('hidden');
+                document.getElementById('nav-bar').classList.remove('hidden');
+                db.collection('users').doc(user.uid).onSnapshot(doc => {
+                    if(doc.exists) {
+                        uData = doc.data();
+                        const n = uData.name || 'User', bal = (uData.balance||0).toLocaleString();
+                        document.getElementById('u-name').innerText = n; document.getElementById('p-name').innerText = n;
+                        document.getElementById('u-avatar').innerText = n[0]; document.getElementById('p-avatar').innerText = n[0];
+                        document.getElementById('u-bal').innerText = bal; document.getElementById('w-bal').innerText = bal;
+                        document.getElementById('p-uid').innerText = 'UID: ' + user.uid.substring(0,6);
+                    }
+                });
+                db.collection('settings').doc('contact').onSnapshot(doc => { if(doc.exists) adminUrl = doc.data().url; });
+                loadHistoryNoIndex(); 
+            } else {
+                document.getElementById('auth-screen').classList.remove('hidden');
+                document.getElementById('app-screen').classList.add('hidden');
+                document.getElementById('nav-bar').classList.add('hidden');
+            }
+        });
+
+        function toggleAuth() {
+            isLogin = !isLogin;
+            document.getElementById('name').classList.toggle('hidden', isLogin);
+            document.getElementById('btn-login').classList.toggle('hidden', !isLogin);
+            document.getElementById('btn-reg').classList.toggle('hidden', isLogin);
+            document.getElementById('auth-sub').innerText = isLogin ? 'ลงชื่อเข้าใช้ระบบ' : 'สมัครสมาชิกใหม่';
+            document.getElementById('auth-txt').innerText = isLogin ? 'ยังไม่มีบัญชี?' : 'มีบัญชีแล้ว?';
+        }
+
+        async function handleAuth(mode) {
+            const e = document.getElementById('email').value, p = document.getElementById('pass').value, n = document.getElementById('name').value;
+            if(!e || !p) return Toast.fire({icon:'warning', title:'กรอกให้ครบ'});
+            Swal.showLoading();
+            try {
+                if(mode === 'login') await auth.signInWithEmailAndPassword(e, p);
+                else {
+                    const res = await auth.createUserWithEmailAndPassword(e, p);
+                    await db.collection('users').doc(res.user.uid).set({name: n, email: e, balance: 0, winRate: 35, role: 'user', created: Date.now()});
+                }
+                Swal.close();
+            } catch(err) { Swal.fire('Error', 'ข้อมูลไม่ถูกต้อง', 'error'); }
+        }
+
+        function logout() { auth.signOut(); }
+
+        // GAME
+        function addBet(v) { const b = document.getElementById('bet'); b.value = (parseInt(b.value)||0)+v; }
+        function setAllIn() { document.getElementById('bet').value = Math.floor(uData.balance||0); }
+        
+        async function play(choice) {
+            if(isPlay) return;
+            const bet = parseInt(document.getElementById('bet').value);
+            if(bet < 10 || bet > (uData.balance||0)) return Toast.fire({icon:'error', title:'ยอดเงินไม่ถูกต้อง'});
+            
+            isPlay = true; document.querySelectorAll('.cmd-btn').forEach(b => b.classList.add('locked'));
+            await db.collection('users').doc(auth.currentUser.uid).update({balance: firebase.firestore.FieldValue.increment(-bet)});
+            
+            // 🟢 อนิเมชันบอทสุ่มเป่ายิ้งฉุบ
+            const emos = ['✊', '🖐', '✌️'];
+            let cycle = 0;
+            
+            Swal.fire({
+                title: 'บอทกำลังสุ่ม...',
+                html: `<div class="text-[5rem] my-4 drop-shadow-lg" id="bot-anim-emo">✊</div><p class="text-sm font-bold text-blue-500">กำลังทายผล โปรดรอสักครู่...</p>`,
+                showConfirmButton: false,
+                allowOutsideClick: false,
+                didOpen: () => {
+                    const animEmo = document.getElementById('bot-anim-emo');
+                    window.botAnimInterval = setInterval(() => {
+                        animEmo.innerText = emos[cycle % 3];
+                        cycle++;
+                    }, 120); // สลับไอคอนทุกๆ 0.12 วินาที
+                },
+                willClose: () => clearInterval(window.botAnimInterval)
+            });
+
+            // หน่วงเวลา 1.5 วินาที ก่อนเฉลย
+            setTimeout(async () => {
+                Swal.close();
+                const win = (Math.random()*100) < (uData.winRate||35);
+                const botC = win ? (choice=='rock'?'scissors':choice=='paper'?'rock':'paper') : (choice=='rock'?'paper':choice=='paper'?'scissors':'rock');
+                const emo = {rock:'✊', paper:'🖐', scissors:'✌️'};
+                
+                if(win) await db.collection('users').doc(auth.currentUser.uid).update({balance: firebase.firestore.FieldValue.increment(bet*2)});
+                
+                await db.collection('plays').add({
+                    uid: auth.currentUser.uid, userC: choice, botC: botC, bet: bet, res: win?'win':'lose', 
+                    time: Date.now(), date: new Date().toLocaleString('th-TH')
+                });
+
+                Swal.fire({
+                    html: `<h2 class="text-3xl font-black ${win?'text-green-500':'text-red-500'} mb-4">${win?'ชนะ!':'แพ้!'}</h2>
+                           <div class="flex justify-center items-center gap-6 mb-4">
+                               <div class="flex flex-col items-center"><span class="text-xs text-blue-500 font-bold mb-1 bg-blue-50 px-3 rounded-full">คุณ</span><span class="text-6xl drop-shadow-md">${emo[choice]}</span></div>
+                               <span class="text-2xl text-gray-300 font-black">VS</span>
+                               <div class="flex flex-col items-center"><span class="text-xs text-red-500 font-bold mb-1 bg-red-50 px-3 rounded-full">บอท</span><span class="text-6xl drop-shadow-md">${emo[botC]}</span></div>
+                           </div>
+                           <p class="font-black text-xl">${win?'+':'-'}${bet} ฿</p>`,
+                    confirmButtonColor: '#1A1A1A',
+                    confirmButtonText: 'ตกลง'
+                }).then(() => { isPlay = false; document.querySelectorAll('.cmd-btn').forEach(b => b.classList.remove('locked')); loadHistoryNoIndex(); });
+            }, 1500);
+        }
+
+        // WALLET
+        function switchW(m) {
+            document.getElementById('sec-dep').classList.toggle('hidden', m!=='dep');
+            document.getElementById('sec-wit').classList.toggle('hidden', m!=='wit');
+            document.getElementById('btn-dep').className = m==='dep' ? 'flex-1 bg-blue-600 py-3 rounded-xl font-bold text-sm text-white' : 'flex-1 bg-gray-700 py-3 rounded-xl font-bold text-sm text-white';
+            document.getElementById('btn-wit').className = m==='wit' ? 'flex-1 bg-blue-600 py-3 rounded-xl font-bold text-sm text-white' : 'flex-1 bg-gray-700 py-3 rounded-xl font-bold text-sm text-white';
+        }
+        function selBank(el, name) {
+            document.querySelectorAll('.bank-card').forEach(c=>c.classList.remove('selected'));
+            el.classList.add('selected'); document.getElementById('w-bank').value = name;
+        }
+        function contactAdmin() { if(adminUrl) window.open(adminUrl, '_blank'); else Swal.fire('Info', 'ยังไม่ได้ตั้งลิ้งก์ติดต่อ', 'info'); }
+
+        async function withdraw() {
+            const b = document.getElementById('w-bank').value, a = document.getElementById('w-acc').value, n = document.getElementById('w-name').value, amt = parseInt(document.getElementById('w-amt').value);
+            if(!b||!a||!n||!amt) return Toast.fire({icon:'warning', title:'กรอกข้อมูลให้ครบ'});
+            if(amt < 100 || amt > uData.balance) return Toast.fire({icon:'error', title:'ยอดเงินไม่ถูกต้อง (ขั้นต่ำ 100)'});
+            
+            Swal.showLoading();
+            await db.collection('users').doc(auth.currentUser.uid).update({balance: firebase.firestore.FieldValue.increment(-amt)});
+            await db.collection('transactions').add({
+                uid: auth.currentUser.uid, name: uData.name, amt: amt, details: `${b} | ${a} | ${n}`,
+                type: 'withdraw', status: 'pending', time: Date.now(), date: new Date().toLocaleString('th-TH')
+            });
+            Swal.fire('สำเร็จ', 'ส่งคำขอถอนเงินแล้ว', 'success');
+            document.getElementById('w-amt').value=''; document.getElementById('w-acc').value=''; loadHistoryNoIndex();
+        }
+
+        // TABS
+        function switchTab(t) {
+            document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+            document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
+            document.getElementById('tab-'+t).classList.add('active');
+            document.getElementById('nav-'+t).classList.add('active');
+        }
+        function switchHist(t) {
+            document.getElementById('h-game').classList.toggle('hidden', t!=='game');
+            document.getElementById('h-trans').classList.toggle('hidden', t!=='trans');
+            document.getElementById('btn-h-game').className = t==='game' ? 'flex-1 py-2 text-sm font-bold bg-blue-50 text-blue-600 rounded-lg' : 'flex-1 py-2 text-sm font-bold text-gray-400 rounded-lg';
+            document.getElementById('btn-h-trans').className = t==='trans' ? 'flex-1 py-2 text-sm font-bold bg-blue-50 text-blue-600 rounded-lg' : 'flex-1 py-2 text-sm font-bold text-gray-400 rounded-lg';
+        }
+
+        // 🟢 ฟังก์ชันรีเฟรชประวัติ
+        async function refreshData() {
+            const icon = document.getElementById('refresh-icon');
+            if(icon) icon.classList.add('fa-spin');
+            await loadHistoryNoIndex();
+            setTimeout(() => { 
+                if(icon) icon.classList.remove('fa-spin'); 
+                Toast.fire({icon:'success', title:'อัปเดตข้อมูลล่าสุดแล้ว'}); 
+            }, 800);
+        }
+
+        // HISTORY
+        async function loadHistoryNoIndex() {
+            const uid = auth.currentUser.uid;
+            const emo = {rock:'✊', paper:'🖐', scissors:'✌️'};
+            
+            const snapGame = await db.collection('plays').where('uid', '==', uid).get();
+            let games = snapGame.docs.map(d => d.data());
+            games.sort((a,b) => b.time - a.time);
+            games = games.slice(0, 20); 
+
+            let hg = games.length ? '' : '<p class="text-center text-gray-400 text-sm py-4">ไม่มีประวัติ</p>';
+            games.forEach(d => {
+                const win = d.res === 'win';
+                hg += `<div class="card-ui p-4 flex justify-between items-center mb-2">
+                    <div class="flex items-center gap-3"><div class="text-3xl">${emo[d.userC]}</div>
+                    <div><p class="font-bold text-sm ${win?'text-green-500':'text-red-500'}">${win?'ชนะ':'แพ้'}</p><p class="text-[10px] text-gray-400">${d.date}</p></div></div>
+                    <div class="font-black ${win?'text-green-500':'text-red-500'}">${win?'+':'-'}${d.bet} ฿</div>
+                </div>`;
+            });
+            document.getElementById('h-game').innerHTML = hg;
+
+            const snapTrans = await db.collection('transactions').where('uid', '==', uid).get();
+            let trans = snapTrans.docs.map(d => d.data());
+            trans.sort((a,b) => b.time - a.time);
+            trans = trans.slice(0, 20);
+
+            let ht = trans.length ? '' : '<p class="text-center text-gray-400 text-sm py-4">ไม่มีประวัติ</p>';
+            trans.forEach(d => {
+                const isDep = d.type === 'deposit', isAdj = d.type === 'adjust';
+                const st = d.status==='pending'?'รอดำเนินการ':d.status==='approved'?'สำเร็จ':'ปฏิเสธ';
+                const col = d.status==='pending'?'text-orange-500':d.status==='approved'?'text-green-500':'text-red-500';
+                ht += `<div class="card-ui p-4 flex justify-between items-center mb-2">
+                    <div><p class="font-bold text-sm">${isAdj?'แอดมินปรับยอด':isDep?'ฝากเงิน':'ถอนเงิน'}</p><p class="text-[10px] text-gray-400">${d.date}</p></div>
+                    <div class="text-right"><p class="font-black ${d.amt>0&&!isDep?'':'text-black'}">${d.amt} ฿</p><p class="text-[10px] font-bold ${col}">${st}</p></div>
+                </div>`;
+            });
+            document.getElementById('h-trans').innerHTML = ht;
+        }
+    </script>
+</body>
+</html>
